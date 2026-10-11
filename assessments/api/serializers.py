@@ -1,0 +1,97 @@
+from django.utils import timezone
+from rest_framework import serializers
+
+from assessments.models import PredictionHistory
+
+
+class PredictionInputSerializer(serializers.Serializer):
+    EXT1 = serializers.IntegerField()
+    EXT3 = serializers.IntegerField()
+    EXT5 = serializers.IntegerField()
+    AGR1 = serializers.IntegerField()
+    AGR3 = serializers.IntegerField()
+    AGR5 = serializers.IntegerField()
+    CSN1 = serializers.IntegerField()
+    CSN3 = serializers.IntegerField()
+    CSN5 = serializers.IntegerField()
+    EST1 = serializers.IntegerField()
+    EST3 = serializers.IntegerField()
+    EST5 = serializers.IntegerField()
+    OPN1 = serializers.IntegerField()
+    OPN3 = serializers.IntegerField()
+    OPN5 = serializers.IntegerField()
+
+
+class PredictionResultSerializer(serializers.Serializer):
+    status = serializers.CharField(default="success")
+    personality_prediction = serializers.JSONField(source="predicted_scores")
+    trait_descriptions = serializers.JSONField()
+    graphics_data = serializers.JSONField()
+    message = serializers.CharField(default="Predicción realizada correctamente")
+
+
+class PredictionHistorySerializer(serializers.ModelSerializer):
+    # Leave datetime encoding to the renderer, as in the original responses.
+    created_at = serializers.DateTimeField(format=None)
+
+    class Meta:
+        model = PredictionHistory
+        fields = (
+            "id",
+            "answers_data",
+            "predicted_scores",
+            "trait_descriptions",
+            "graphics_data",
+            "created_at",
+        )
+
+
+class ReportMetadataSerializer(serializers.Serializer):
+    total_tests_taken = serializers.IntegerField()
+    first_test_date = serializers.DateTimeField(format=None)
+    days_active = serializers.SerializerMethodField()
+    primary_dominant_trait = serializers.CharField()
+    highest_variance_trait = serializers.CharField()
+
+    def get_days_active(self, profile):
+        return (timezone.now() - profile.first_test_date).days
+
+
+class AIConclusionsSerializer(serializers.Serializer):
+    summary = serializers.CharField(source="ai_summary")
+    trends_analysis = serializers.CharField(source="ai_trends_analysis")
+    recommendation = serializers.CharField(source="ai_recommendation")
+
+
+class TraitConclusionsSerializer(serializers.Serializer):
+    Openness = serializers.JSONField(source="openness_conclusions")
+    Conscientiousness = serializers.JSONField(source="conscientiousness_conclusions")
+    Extraversion = serializers.JSONField(source="extraversion_conclusions")
+    Agreeableness = serializers.JSONField(source="agreeableness_conclusions")
+    Neuroticism = serializers.JSONField(source="neuroticism_conclusions")
+
+
+class HistoricalBaselinesSerializer(serializers.Serializer):
+    first_test_scores = serializers.JSONField()
+    latest_test_scores = serializers.JSONField()
+
+
+class PersonalityProfileSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    user_id = serializers.IntegerField()
+    has_personality_profile = serializers.BooleanField(default=True)
+    last_updated = serializers.DateTimeField(source="updated_at", format=None)
+    report_metadata = ReportMetadataSerializer(source="*")
+    ai_conclusions = AIConclusionsSerializer(source="*")
+    traits_conclusions = TraitConclusionsSerializer(source="*")
+    historical_baselines = HistoricalBaselinesSerializer(source="*")
+    graphics_data = serializers.JSONField(source="historical_graphics_data")
+
+
+class EmptyPersonalityProfileSerializer(serializers.Serializer):
+    has_personality_profile = serializers.BooleanField(default=False)
+    report_metadata = serializers.DictField(default=dict)
+    ai_conclusions = serializers.DictField(default=dict)
+    traits_conclusions = serializers.DictField(default=dict)
+    historical_baselines = serializers.DictField(default=dict)
+    graphics_data = serializers.DictField(default=dict)

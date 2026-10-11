@@ -1,268 +1,160 @@
-# 🧠 SoulMetrics Backend 
+# SoulMetrics Backend
 
-Welcome to the **SoulMetrics Backend** repository setup documentation. This project is a multi-output psychometric profiling engine app powered by a 15-input, 5-output machine learning configuration representing the full **OCEAN** personality framework (Openness, Conscientiousness, Extraversion, Agreeableness, Neuroticism).
+SoulMetrics is a Django REST Framework backend for questionnaire-based Big Five
+personality predictions, assessment history, personality profiles, and PDF reports.
 
-Below is the structured architectural design for the restructured Django project, incorporating asynchronous processing via Celery and Redis, rule-based static mapping, and comprehensive user history tracking.
+## Architecture
 
----
-
-## 📂 1. Repository Structure
-
-To handle modular design principles cleanly within Django, the single monolithic directory is broken out into explicit domains of responsibility:
+The backend is a **layered modular monolith**: one Django deployment and one database,
+with business capabilities organized into two Django applications.
 
 ```text
-soulmetrics-backend/
-│
-├── manage.py
-├── requirements.txt
-├── Dockerfile
-├── docker-compose.yml
-│
-├── soulmetrics/
-│   ├── __init__.py
-│   ├── asgi.py
-│   ├── wsgi.py
-│   ├── celery.py            <-- Celery initialization & broker setup
-│   └── settings.py          <-- JWT, Celery, and Auth User configurations
-│
-└── api/
-    ├── __init__.py
-    ├── admin.py
-    ├── apps.py              <-- Pre-loads the 15-input/5-output model into memory
-    ├── models.py            <-- Normalized entity schemas (Separated text fields)
-    ├── urls.py              <-- Router definitions matching modular sections
-    ├── serializers.py       <-- Payload verification & formatting rules
-    ├── views.py             <-- Viewsets handling business endpoints
-    ├── tasks.py             <-- Background async analysis worker tasks (Celery + OpenAI)
-    ├── utils.py             <-- Static dictionaries for the 3-Tier trait lookups
-    │
-    ├── ml_models/           
-    │   └── best_model.pkl   <-- Refactored 15-input / 5-output ML model binary
-    │
-    ├── management/
-    │   └── commands/
-    │       └── load_questions.py <-- Database seeder for the 15 IPIP framework questions
-    │
-    └── templates/
-        └── profile_export.html   <-- Clean HTML print layout tailored for WeasyPrint PDF
-
+soulmetrics/                 Project settings, root URLs, ASGI/WSGI
+accounts/
+    models.py                CustomUser (identity and demographics)
+    services.py              Registration, demographic updates, token blacklisting
+    api/                     URLs, views, input/output serializers
+    migrations/              Accounts schema history
+    tests/
+assessments/
+    models.py                PredictionHistory and PersonalityProfile
+    traits.py                Score levels and JSON-backed trait text lookups
+    services/
+        predictions.py       Prediction processing and history retrieval
+        profiles.py          Synchronous profile aggregation
+        questions.py         Questionnaire JSON loading
+        reports.py           ReportLab PDF generation
+    integrations/
+        model_client.py      HTTP client for the external model service
+    api/                     URLs, views, input/output serializers
+    admin.py                 PredictionHistory admin registration
+    migrations/              Assessment schema history
+    tests/
+static/                      Questionnaire and trait text JSON files
 ```
 
----
+Views handle HTTP, permissions, validation, and serialization. Services coordinate
+business workflows and persistence through Django's ORM. The model client handles
+communication with the external prediction service. Simple user-scoped reads may
+use the ORM directly; there is no repository abstraction.
 
-## 💾 2. Core Database Schema & Entities
+`accounts.CustomUser` is the authentication model. Assessment models refer to it
+through `settings.AUTH_USER_MODEL`. Accounts does not depend on assessments.
+The old `api` application and its migrations have been removed; `api/` inside each
+business module is an HTTP interface package, not another Django application.
 
-The database structure relies on text separations and `JSONField` allocations to serve frontend chart components directly, optimizing screen space for mobile viewports.
+## Current behavior
 
-### `CustomUser` (Auth Module)
+- Questions come from `static/test_questions.json`, in file order.
+- Prediction accepts 15 integer answer fields: `EXT1/3/5`, `AGR1/3/5`,
+  `CSN1/3/5`, `EST1/3/5`, and `OPN1/3/5`.
+- Django calls `MODEL_SERVICE_URL` plus `/predict/` synchronously. The model lives
+  in a separate service; this backend does not load the local pickle for inference.
+- Scores are clamped to 1–10 and mapped to low, medium, high, or excellent levels.
+  Trait descriptions are randomly selected from the existing JSON dictionaries.
+- Predictions save history and return scores, descriptions, and chart data.
+- GET `/api/profile/personality/` synchronously refreshes aggregates from history.
+  The existing `EST` to neuroticism mapping is retained.
+- Fields named `ai_summary`, `ai_trends_analysis`, and `ai_recommendation` currently
+  contain static placeholder text. A real LLM integration is future work.
+- PDF export uses ReportLab and the saved profile. It does not refresh the profile.
+- Celery, Redis, and background workers are not part of the implementation.
 
-* `id`: `integer pk`
-* `username`: `string`
-* `email`: `string`
-* `password`: `string`
-* `edad`: `integer`
-* `ocupacion`: `string`
+## Local development
 
-### `PredictionHistory` (Prediction Module)
+Use Python 3.12, matching the Docker image. The project continues to use
+`requirements.txt`; uv can install those requirements without converting the repo
+into a uv project.
 
-* `id`: `integer pk`
-* `user_id`: `integer` (Many-to-One FK to `CustomUser`)
-* `answers_data`: `json` (The 15 raw inputs and response times)
-* `predicted_scores`: `json` (The exact 5 framework output scores from the model)
-* `trait_descriptions`: `json` (Text descriptions captured on test day)
-* `graphics_data`: `json` (Immediate Radar chart mapping object)
-* `created_at`: `timestamp`
+```bash
+uv venv --python 3.12 --managed-python .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+source .venv/bin/activate
 
-### `PersonalityProfile` (Insights Module)
-
-* `id`: `integer pk`
-* `user_id`: `integer` (One-to-One FK to `CustomUser`)
-* `ai_summary`: `string` (Text chunk covering general behavior)
-* `ai_trends_analysis`: `string` (Text tracking variance across history)
-* `ai_recommendation`: `string` (Strategic life/work actions from the AI)
-* `first_test_scores`: `json` (Snapshot baseline of user's very first test)
-* `latest_test_scores`: `json` (Snapshot baseline of user's most recent test)
-* `historical_graphics_data`: `json` (Time-series multi-line timeline progression data)
-* `total_tests_taken`: `integer`
-* `updated_at`: `timestamp`
-
----
-
-## 🛠️ 3. Main Requirements Modules Descriptions
-
-### Authentication & Profile Module
-
-Manages identity via secure JSON Web Tokens (JWT). It tracks foundational demographic statistics like age and occupation, which are critical for appending contextual variables to background LLM analysis jobs later.
-
-### Questionnaire Module
-
-Handles the rendering of the diagnostic test. Instead of generating arbitrary variants that would break your stubborn ML feature shapes, it pulls the fixed 15 framework items from the database and returns them randomly ordered via `random.shuffle()`. This ensures the model receives its exact expected features while keeping users engaged with a unique slide structure every test.
-
-### Prediction & Diagnostics Module
-
-Triggers immediate multivariate processing when a test is submitted. To eliminate user drop-off caused by latency, this module performs high-speed in-memory matrix inference. It couples the score arrays with a localized rule-based text lookup dictionary (`utils.py`) to serve instant reports without freezing the application threads for external API generation calls.
-
-### Asynchronous AI Profiling Module
-
-An automated analytical engine managed by a Celery worker pool and backed by a Redis broker. The worker aggregates the user's demographic fields and historical progression matrix, structures a cohesive prompt data contract, calls an external LLM to generate deep psychological insights, splits the text into distinct fields, and commits updates to the profile.
-
-### Export & Reporting Module
-
-Compiles data components into an printable executive dossier. It references historical profiles, builds comparison tables, and converts HTML directly into clean PDFs using WeasyPrint for download or physical distribution.
-
----
-
-## 📡 4. Endpoint Registry
-
-### Auth & Profile Module
-
-* `POST /api/auth/register/`: Registers a new user account using username, email, password, age, and occupation.
-* `POST /api/auth/login/`: Validates credentials and returns JWT Access and Refresh token pairs.
-* `POST /api/auth/login/refresh/`: Accepts a refresh token to generate a new short-lived access token.
-* `POST /api/auth/logout/`: Blacklists active refresh token chains.
-* `GET /api/auth/profile/`: Retrieves demographic values (`edad`, `ocupacion`) for the current user.
-* `PUT /api/auth/profile/`: Modifies the user's demographic metadata attributes.
-
-### Questionnaire Module
-
-* `GET /api/questions/`: Delivers the array of 15 targeted test items in a shuffled sequence order.
-
-### Prediction & Diagnostics Module
-
-* `POST /api/predict/`: Accepts the payload containing 15 question answers and response times. Sends request to an external model service, builds immediate graphic variables, pulls static definitions, creates history records, triggers the async task, and returns immediate analysis payload results.
-* `GET /api/history/`: Provides a list of the user's past `PredictionHistory` records, sorted chronologically with pagination.
-
-### Personality Insights Module
-
-* `GET /api/profile/personality/`: Retrieves the user's holistic profile analysis, including text breakdowns and historical progression line parameters.
-* `GET /api/profile/personality/export/`: Generates and exports a clean, comprehensive PDF dossier.
-
----
-
-## 🎨 5. Mobile-Optimized JSON Response Contracts
-
-### Assessment Completion Result Contract (`POST /api/predict/`)
-
-```json
-{
-  "id": 1042,
-  "user_id": 15,
-  "created_at": "2026-06-13T14:30:00Z",
-  "predicted_scores": {
-    "Openness": 4.1,
-    "Conscientiousness": 3.2,
-    "Extraversion": 3.8,
-    "Agreeableness": 4.5,
-    "Neuroticism": 2.1
-  },
-  "trait_descriptions": {
-    "Openness": "You are highly imaginative and open to new experiences.",
-    "Conscientiousness": "You balance structure with flexibility well.",
-    "Extraversion": "You draw energy from social interactions and groups.",
-    "Agreeableness": "You are highly empathetic and prioritize group harmony.",
-    "Neuroticism": "You are emotionally resilient and handle stress effectively."
-  },
-  "graphics_data": {
-    "radar_chart": {
-      "title": "Your OCEAN Personality Footprint",
-      "labels": ["Openness", "Conscientiousness", "Extraversion", "Agreeableness", "Neuroticism"],
-      "datasets": [
-        {
-          "label": "Predicted Personality",
-          "data": [4.1, 3.2, 3.8, 4.5, 2.1],
-          "fill_color": "rgba(54, 162, 235, 0.2)"
-        }
-      ]
-    }
-  }
-}
-
+python manage.py migrate
+python manage.py runserver
 ```
 
-### Holistic Profile Contract (`GET /api/profile/personality/`)
+The development server listens on `http://127.0.0.1:8000/`. In VS Code, select
+`.venv/bin/python` as the project interpreter. To use the existing admin site,
+create an administrator with `python manage.py createsuperuser`.
 
-```json
-{
-  "id": 88,
-  "user_id": 15,
-  "has_personality_profile": True,
-  "last_updated": "2026-06-13T14:35:12Z",
-  "report_metadata": {
-    "total_tests_taken": 4,
-    "first_test_date": "2026-01-15T10:00:00Z",
-    "days_active": 144,
-    "primary_dominant_trait": "Agreeableness",
-    "highest_variance_trait": "Extraversion"
-  },
-  "ai_conclusions": {
-    "summary": "Your profile shows strong stability in Agreeableness, but a fascinating recent spike in Extraversion and Conscientiousness.",
-    "trends_analysis": "As your Neuroticism dropped over the last 3 tests, your Extraversion naturally rose, suggesting you are feeling more confident in social settings.",
-    "recommendation": "Leverage your high Openness to try a new hobby or project that requires teamwork."
-  },
-  "traits_conclusions":{
-    "Openness": {
-      "overall_percentage":"0.87",
-      "level":"high",
-      "conclusion":"Una alta apertura indica un alto nivel de curiosidad y una preferencia por la novedad y la variedad. Probablemente posees una imaginación vívida y una apreciación por el arte y la belleza."
-    },
-    "Conscientiousness": {
-      "overall_percentage":"0.97",
-      "level":"excellent",
-      "conclusion":"Una responsabilidad moderadamente alta sugiere que eres una persona organizada, confiable y disciplinada, mientras mantienes cierta flexibilidad en tus rutinas diarias."
-    },
-    "Extraversion": {
-      "overall_percentage":"0.37",
-      "level":"medium",
-      "conclusion":"Tu puntuación refleja una naturaleza ambivertida: te sientes cómodo en entornos sociales, pero valoras mucho la soledad y el pensamiento independiente para recargar energías."
-    },
-    "Agreeableness": {
-      "overall_percentage":"0.51",
-      "level":"medium",
-      "conclusion":"Tiendes a ser compasivo, cooperativo y digno de confianza. Valoras la armonía social y, a menudo, pones las necesidades de los demás antes que tus propios intereses competitivos."
-    },
-    "Neuroticism": {
-      "overall_percentage":"0.10",
-      "level":"low",
-      "conclusion":"Una puntuación baja aquí indica estabilidad emocional y resiliencia. Probablemente mantienes la calma bajo presión y eres menos propenso a experimentar emociones negativas."
-    },
-  },
-  "historical_baselines": {
-    "first_test_scores": {
-      "Openness": 3.8, "Conscientiousness": 3.1, "Extraversion": 3.1, "Agreeableness": 4.0, "Neuroticism": 3.5
-    },
-    "latest_test_scores": {
-      "Openness": 4.1, "Conscientiousness": 3.2, "Extraversion": 3.8, "Agreeableness": 4.5, "Neuroticism": 2.1
-    }
-  },
-  "graphics_data": {
-    "line_chart": {
-      "title": "Trait Evolution Timeline",
-      "x_axis_labels": ["Jan 2026", "Mar 2026", "May 2026", "Jun 2026"],
-      "datasets": [
-        { "label": "Extraversion", "data": [3.1, 3.2, 3.6, 3.8], "color": "#FF6384" },
-        { "label": "Neuroticism", "data": [3.5, 3.2, 2.6, 2.1], "color": "#36A2EB" },
-        { "label": "Agreeableness", "data": [4.0, 4.2, 4.3, 4.5], "color": "#4BC0C0" },
-        { "label": "Conscientiousness", "data": [3.1, 3.1, 3.2, 3.2], "color": "#FFCE56" },
-        { "label": "Openness", "data": [3.8, 3.9, 4.0, 4.1], "color": "#9966FF" }
-      ]
-    },
-    "comparison_radar_chart": {
-      "title": "Baseline Shift (First vs. Latest)",
-      "labels": ["Openness", "Conscientiousness", "Extraversion", "Agreeableness", "Neuroticism"],
-      "datasets": [
-        {
-          "label": "Initial Baseline (Jan 2026)",
-          "data": [3.8, 3.1, 3.1, 4.0, 3.5],
-          "fill_color": "rgba(201, 203, 207, 0.2)"
-        },
-        {
-          "label": "Current Status (Jun 2026)",
-          "data": [4.1, 3.2, 3.8, 4.5, 2.1],
-          "fill_color": "rgba(54, 162, 235, 0.2)"
-        }
-      ]
-    }
-  }
-}
+Configuration is read from environment variables; `.env` files are not loaded
+automatically.
 
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Database connection; defaults to local `db.sqlite3` |
+| `MODEL_SERVICE_URL` | External model URL; defaults to the configured Hugging Face Space |
+| `SECRET_KEY` | Django signing key; set explicitly outside local development |
+| `DEBUG` | Defaults to `True`; set `False` for deployment |
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/register/` | Register a user |
+| POST | `/api/auth/login/` | Obtain access and refresh JWTs |
+| POST | `/api/auth/login/refresh/` | Refresh an access JWT |
+| POST | `/api/auth/logout/` | Blacklist `refresh_token` |
+| GET, PUT | `/api/auth/profile/` | Read or partially update demographics |
+| GET | `/api/questions/` | Public questionnaire |
+| POST | `/api/predict/` | Submit answers and save a prediction |
+| GET | `/api/history/` | User history, newest first |
+| GET | `/api/profile/personality/` | Refresh and read the personality profile |
+| GET | `/api/profile/personality/export/` | Download `personality_report.pdf` |
+
+Registration, login, refresh, and questions are public. Other endpoints require
+`Authorization: Bearer <access-token>`. Existing response fields, messages, and
+URL names are preserved. History is unpaginated by default and supports DRF
+pagination if configured.
+
+## Migration reset for this refactor
+
+This undeployed project's local database was intentionally recreated with clean
+initial migrations for `accounts` and `assessments`. Old local users, predictions,
+profiles, and JWT records were discarded with authorization. New tables use
+`accounts_*` and `assessments_*`; there is no legacy compatibility application.
+
+An old checkout's SQLite database cannot simply be migrated in place across this
+change. For disposable local data, stop the app, remove only the project's
+`db.sqlite3`, and rebuild it using an explicit local database URL:
+
+```bash
+DATABASE_URL=sqlite:///db.sqlite3 python manage.py migrate
 ```
+
+Do not apply this reset to an external database. Any database whose data must be
+retained needs a separate data-transfer migration plan.
+
+## Verification
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test accounts assessments
+```
+
+Tests mock the external ML service and exercise authentication, user isolation,
+questionnaire lookup, prediction processing, profile aggregation, PDF responses,
+model ownership, and optional pagination. Fresh migrations and the suite can also
+be checked against a dedicated disposable PostgreSQL database by setting
+`DATABASE_URL`. Django's test runner creates a separate test database; do not point
+verification commands at a production database.
+
+## Deployment
+
+The existing Docker and Render setup is retained. Docker uses Python 3.12 and
+Gunicorn with `soulmetrics.wsgi:application`; Render's `build.sh` installs
+requirements, collects static files, and applies migrations. `render.yaml` wires
+its managed PostgreSQL connection into `DATABASE_URL`.
+
+`docker-compose.yml` supplies an app and a PostgreSQL service. The app still uses
+SQLite by default unless a PostgreSQL `DATABASE_URL` is explicitly supplied.
+Compose uses PostgreSQL 16, compatible with Django 6. Existing PostgreSQL 13 data
+volumes require a database upgrade or dump/restore before using the new image;
+they cannot be reused directly. Verification uses a disposable PostgreSQL 16
+instance and does not modify existing database volumes.
+
+LLM integration, background processing, and a future migration to uv project
+metadata/lockfiles are separate changes.
