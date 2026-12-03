@@ -15,6 +15,17 @@ from assessments.integrations import model_client
 from assessments.models import PersonalityProfile, PredictionHistory
 from assessments.traits import find_intensity
 
+POST = "assessments.integrations.model_client.requests.post"
+GET = "assessments.integrations.model_client.requests.get"
+
+
+def gradio_reply(post, get, scores=None, event="complete", data=None):
+    """Mock the Space's two-step Gradio API: POST -> event_id, GET -> server-sent events."""
+    post.return_value = Mock(status_code=200)
+    post.return_value.json.return_value = {"event_id": "evt1"}
+    body = data if data is not None else json.dumps([scores])
+    get.return_value = Mock(status_code=200, text=f"event: {event}\ndata: {body}\n\n")
+
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class AssessmentsAPITests(APITestCase):
@@ -53,22 +64,24 @@ class AssessmentsAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), expected)
 
-    @override_settings(MODEL_SERVICE_URL="https://model.example/base/")
-    @patch("assessments.integrations.model_client.requests.post")
-    def test_prediction_payload_scores_and_persistence(self, post):
-        post.return_value = Mock(status_code=200, text="scores")
-        post.return_value.json.return_value = {
-            "EXT": -1,
-            "AGR": 3.5,
-            "CSN": 6,
-            "EST": 8.5,
-            "OPN": 12,
-        }
+    @override_settings(MODEL_SERVICE_URL="https://model.example/base/", HF_TOKEN="")
+    @patch(GET)
+    @patch(POST)
+    def test_prediction_payload_scores_and_persistence(self, post, get):
+        gradio_reply(
+            post, get, {"EXT": -1, "AGR": 3.5, "CSN": 6, "EST": 8.5, "OPN": 12}
+        )
         response = self.client.post("/api/predict/", self.answers, format="json")
         self.assertEqual(response.status_code, 200)
         post.assert_called_once_with(
-            "https://model.example/base/predict/",
-            json=self.answers,
+            "https://model.example/base/gradio_api/call/predict",
+            json={"data": [self.answers]},
+            headers={},
+            timeout=model_client.TIMEOUT,
+        )
+        get.assert_called_once_with(
+            "https://model.example/base/gradio_api/call/predict/evt1",
+            headers={},
             timeout=model_client.TIMEOUT,
         )
         history = PredictionHistory.objects.get()
@@ -113,6 +126,24 @@ class AssessmentsAPITests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("OPN10", response.json())
         post.assert_not_called()
+
+    @override_settings(HF_TOKEN="hf_test")
+    @patch(GET)
+    @patch(POST)
+    def test_hf_token_is_sent_when_configured(self, post, get):
+        gradio_reply(post, get, {"EXT": 5, "AGR": 5, "CSN": 5, "EST": 5, "OPN": 5})
+        self.client.post("/api/predict/", self.answers, format="json")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer hf_test"})
+        self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer hf_test"})
+
+    @patch(GET)
+    @patch(POST)
+    def test_model_error_event_does_not_save_history(self, post, get):
+        gradio_reply(post, get, event="error", data=json.dumps({"error": "EXT4 must be 1-5"}))
+        response = self.client.post("/api/predict/", self.answers, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Model service error: EXT4 must be 1-5"})
+        self.assertFalse(PredictionHistory.objects.exists())
 
     @patch("assessments.integrations.model_client.requests.post")
     def test_model_failures_do_not_save_history(self, post):
@@ -317,10 +348,10 @@ class AssessmentsAPITests(APITestCase):
                 [row["id"] for row in response.json()["results"]], [records[0].pk]
             )
 
-    @patch("assessments.integrations.model_client.requests.post")
-    def test_absent_model_traits_keep_existing_clamping_fallback(self, post):
-        post.return_value = Mock()
-        post.return_value.json.return_value = {"EXT": 4.126}
+    @patch(GET)
+    @patch(POST)
+    def test_absent_model_traits_keep_existing_clamping_fallback(self, post, get):
+        gradio_reply(post, get, {"EXT": 4.126})
         response = self.client.post("/api/predict/", self.answers, format="json")
         self.assertEqual(response.status_code, 200)
         scores = response.json()["personality_prediction"]

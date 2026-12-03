@@ -134,6 +134,7 @@ USE_I18N = True
 USE_TZ = True
 
 MODEL_SERVICE_URL = os.environ.get('MODEL_SERVICE_URL', 'https://angel4uu-soulmetrics-big5.hf.space/')
+HF_TOKEN = os.environ.get('HF_TOKEN', '')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
