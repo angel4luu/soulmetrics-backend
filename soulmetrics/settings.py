@@ -57,6 +57,7 @@ REST_FRAMEWORK = {
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -132,7 +133,7 @@ USE_I18N = True
 
 USE_TZ = True
 
-MODEL_SERVICE_URL = os.environ.get('MODEL_SERVICE_URL', 'https://angel4uu-soulmetricsmodel.hf.space/')
+MODEL_SERVICE_URL = os.environ.get('MODEL_SERVICE_URL', 'https://angel4uu-soulmetrics-big5.hf.space/')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

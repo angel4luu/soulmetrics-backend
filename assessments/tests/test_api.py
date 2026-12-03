@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.test import APITestCase
 
+from assessments.integrations import model_client
 from assessments.models import PersonalityProfile, PredictionHistory
 from assessments.traits import find_intensity
 
@@ -24,9 +25,11 @@ class AssessmentsAPITests(APITestCase):
         self.other = get_user_model().objects.create_user(username="bob")
         self.client.force_authenticate(self.user)
         self.answers = {
-            f"{trait}{number}": 3
-            for trait in ["EXT", "AGR", "CSN", "EST", "OPN"]
-            for number in [1, 3, 5]
+            item: 3
+            for item in [
+                "EXT4", "EXT5", "EXT7", "AGR4", "AGR5", "AGR9", "CSN1", "CSN5",
+                "CSN6", "EST1", "EST6", "EST8", "OPN1", "OPN2", "OPN10",
+            ]
         }
 
     def history(self, scores=None, user=None):
@@ -64,7 +67,9 @@ class AssessmentsAPITests(APITestCase):
         response = self.client.post("/api/predict/", self.answers, format="json")
         self.assertEqual(response.status_code, 200)
         post.assert_called_once_with(
-            "https://model.example/base/predict/", json=self.answers
+            "https://model.example/base/predict/",
+            json=self.answers,
+            timeout=model_client.TIMEOUT,
         )
         history = PredictionHistory.objects.get()
         self.assertEqual(history.user, self.user)
@@ -94,11 +99,20 @@ class AssessmentsAPITests(APITestCase):
 
     @patch("assessments.integrations.model_client.requests.post")
     def test_invalid_prediction_does_not_call_model(self, post):
-        response = self.client.post("/api/predict/", {"EXT1": "invalid"}, format="json")
+        response = self.client.post("/api/predict/", {"EXT4": "invalid"}, format="json")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("EXT1", response.json())
+        self.assertIn("EXT4", response.json())
         post.assert_not_called()
         self.assertFalse(PredictionHistory.objects.exists())
+
+    @patch("assessments.integrations.model_client.requests.post")
+    def test_out_of_range_answer_does_not_call_model(self, post):
+        response = self.client.post(
+            "/api/predict/", {**self.answers, "OPN10": 6}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("OPN10", response.json())
+        post.assert_not_called()
 
     @patch("assessments.integrations.model_client.requests.post")
     def test_model_failures_do_not_save_history(self, post):

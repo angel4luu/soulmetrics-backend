@@ -5,21 +5,22 @@ from assessments.models import PredictionHistory
 
 
 class PredictionInputSerializer(serializers.Serializer):
-    EXT1 = serializers.IntegerField()
-    EXT3 = serializers.IntegerField()
-    EXT5 = serializers.IntegerField()
-    AGR1 = serializers.IntegerField()
-    AGR3 = serializers.IntegerField()
-    AGR5 = serializers.IntegerField()
-    CSN1 = serializers.IntegerField()
-    CSN3 = serializers.IntegerField()
-    CSN5 = serializers.IntegerField()
-    EST1 = serializers.IntegerField()
-    EST3 = serializers.IntegerField()
-    EST5 = serializers.IntegerField()
-    OPN1 = serializers.IntegerField()
-    OPN3 = serializers.IntegerField()
-    OPN5 = serializers.IntegerField()
+    # The 15 IPIP items the Big Five model was trained on (Likert 1-5, as answered).
+    EXT4 = serializers.IntegerField(min_value=1, max_value=5)
+    EXT5 = serializers.IntegerField(min_value=1, max_value=5)
+    EXT7 = serializers.IntegerField(min_value=1, max_value=5)
+    AGR4 = serializers.IntegerField(min_value=1, max_value=5)
+    AGR5 = serializers.IntegerField(min_value=1, max_value=5)
+    AGR9 = serializers.IntegerField(min_value=1, max_value=5)
+    CSN1 = serializers.IntegerField(min_value=1, max_value=5)
+    CSN5 = serializers.IntegerField(min_value=1, max_value=5)
+    CSN6 = serializers.IntegerField(min_value=1, max_value=5)
+    EST1 = serializers.IntegerField(min_value=1, max_value=5)
+    EST6 = serializers.IntegerField(min_value=1, max_value=5)
+    EST8 = serializers.IntegerField(min_value=1, max_value=5)
+    OPN1 = serializers.IntegerField(min_value=1, max_value=5)
+    OPN2 = serializers.IntegerField(min_value=1, max_value=5)
+    OPN10 = serializers.IntegerField(min_value=1, max_value=5)
 
 
 class PredictionResultSerializer(serializers.Serializer):
