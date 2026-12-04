@@ -17,6 +17,16 @@ def find_intensity(prediction_score):
         return "low"
 
 
+# EST is emotional *stability* (a high score means calm), but its texts live in the
+# neuroticism files, whose levels run the other way (a high level means anxious).
+# Map the stability level to the neuroticism key that describes it.
+EST_TO_NEUROTICISM = {"excellent": "low", "high": "low", "medium": "medium", "low": "high"}
+
+
+def _file_level(trait, level):
+    return EST_TO_NEUROTICISM.get(level, level) if trait == "EST" else level
+
+
 def get_trait_description(trait_levels):
     """
     Look up description for each trait, aggregate into a single paragraph.
@@ -44,7 +54,7 @@ def get_trait_description(trait_levels):
         try:
             with open(file_path, "r") as f:
                 data = json.load(f)
-                trait_descs = data.get(level, [])
+                trait_descs = data.get(_file_level(trait, level), [])
                 if trait_descs:
                     descriptions.append(random.choice(trait_descs))
         except Exception:
@@ -87,7 +97,7 @@ def get_trait_conclusions(trait_levels):
         try:
             with open(file_path, "r") as f:
                 data = json.load(f)
-                trait_concs = data.get(level, [])
+                trait_concs = data.get(_file_level(trait, level), [])
                 if trait_concs:
                     conclusions[trait] = {
                         "conclusion": random.choice(trait_concs),
