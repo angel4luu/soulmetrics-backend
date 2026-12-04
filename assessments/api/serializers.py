@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from assessments.models import PredictionHistory
+from assessments.services.analysis import recommendation_with_support
 
 
 class PredictionInputSerializer(serializers.Serializer):
@@ -61,7 +62,10 @@ class ReportMetadataSerializer(serializers.Serializer):
 class AIConclusionsSerializer(serializers.Serializer):
     summary = serializers.CharField(source="ai_summary")
     trends_analysis = serializers.CharField(source="ai_trends_analysis")
-    recommendation = serializers.CharField(source="ai_recommendation")
+    recommendation = serializers.SerializerMethodField()
+
+    def get_recommendation(self, profile):
+        return recommendation_with_support(profile)
 
 
 class TraitConclusionsSerializer(serializers.Serializer):

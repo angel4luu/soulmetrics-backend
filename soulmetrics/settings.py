@@ -143,6 +143,11 @@ USE_TZ = True
 MODEL_SERVICE_URL = os.environ.get('MODEL_SERVICE_URL', 'https://angel4uu-soulmetrics-big5.hf.space/')
 HF_TOKEN = os.environ.get('HF_TOKEN', '')
 
+# Optional AI analysis of results (Gemini). Without a key the app uses its fixed texts.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-flash-latest')
+GEMINI_TIMEOUT = float(os.environ.get('GEMINI_TIMEOUT', '12'))
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 

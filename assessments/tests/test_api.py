@@ -27,7 +27,10 @@ def gradio_reply(post, get, scores=None, event="complete", data=None):
     get.return_value = Mock(status_code=200, text=f"event: {event}\ndata: {body}\n\n")
 
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+@override_settings(
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
+    GEMINI_API_KEY="",  # these tests cover the non-AI behaviour, even if a key is set locally
+)
 class AssessmentsAPITests(APITestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(

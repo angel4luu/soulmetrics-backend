@@ -24,6 +24,7 @@ from reportlab.platypus import (
 )
 
 from assessments.models import PredictionHistory
+from assessments.services.analysis import is_ai_text, recommendation_with_support
 
 TRAITS = ["EXT", "AGR", "CSN", "EST", "OPN"]
 TRAIT_NAMES = {
@@ -345,7 +346,8 @@ def build_personality_report(profile):
         Spacer(1, 10),
         _kpis(profile, histories, st),
         Spacer(1, 6),
-        Paragraph("Resumen", st["h2"]),
+        Paragraph("Resumen" + (' <font size="8" color="#6B6B6B">· generado con IA</font>'
+                               if is_ai_text(profile) else ""), st["h2"]),
         Paragraph(profile.ai_summary or "Aún no hay un resumen disponible.", st["body"]),
     ]
     if profile.ai_trends_analysis:
@@ -371,8 +373,8 @@ def build_personality_report(profile):
         if note:
             story += [Spacer(1, 3), Paragraph(note, st["small"])]
 
-    if profile.ai_recommendation:
-        story += [Paragraph("Recomendación", st["h2"]), Paragraph(profile.ai_recommendation, st["body"])]
+    story += [Paragraph("Recomendación", st["h2"]),
+              Paragraph(recommendation_with_support(profile), st["body"])]
 
     doc.build(story, onFirstPage=_on_page, onLaterPages=_on_page)
     return buffer.getvalue()

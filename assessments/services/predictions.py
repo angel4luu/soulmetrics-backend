@@ -1,8 +1,13 @@
+import logging
+
 import numpy as np
 
 from assessments.integrations import model_client
 from assessments.models import PredictionHistory
+from assessments.services.analysis import analyze_new_evaluation
 from assessments.traits import find_intensity, get_trait_description
+
+log = logging.getLogger(__name__)
 
 
 class PredictionService:
@@ -21,13 +26,19 @@ class PredictionService:
             {trait: data["level"] for trait, data in trait_data.items()}
         )
         graphics = {"labels": list(scores), "data": list(scores.values())}
-        return PredictionHistory.objects.create(
+        history = PredictionHistory.objects.create(
             user=user,
             answers_data=model_params,
             predicted_scores=trait_data,
             trait_descriptions=descriptions,
             graphics_data=graphics,
         )
+        # The scores are saved first; the AI analysis is best-effort and never fails the request.
+        try:
+            analyze_new_evaluation(user, history)
+        except Exception:
+            log.exception("AI analysis skipped")
+        return history
 
 
 def get_prediction_history(user):

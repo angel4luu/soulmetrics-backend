@@ -1,6 +1,11 @@
 import numpy as np
 
 from assessments.models import PersonalityProfile, PredictionHistory
+from assessments.services.analysis import (
+    FALLBACK_RECOMMENDATION,
+    FALLBACK_SUMMARY,
+    FALLBACK_TRENDS,
+)
 from assessments.traits import get_trait_conclusions
 
 
@@ -94,13 +99,11 @@ def update_personality_profile(user):
             "conclusion": data["conclusion"],
         }
 
-    ai_summary = (
-        "Estás progresando mucho en la comprensión de tus rasgos de personalidad."
-    )
-    ai_trends_analysis = "Tus tendencias parecen muy alentadoras; continúa monitoreando tu crecimiento personal."
-    ai_recommendation = (
-        "Sigue adelante, tu dedicación al autoconocimiento es inspiradora."
-    )
+    # Fixed texts only seed an empty profile; AI texts (written once per new evaluation by
+    # services.analysis) must survive this recalculation, which runs on every profile view.
+    ai_summary = FALLBACK_SUMMARY
+    ai_trends_analysis = FALLBACK_TRENDS
+    ai_recommendation = FALLBACK_RECOMMENDATION
 
     profile, created = PersonalityProfile.objects.get_or_create(
         user=user,
@@ -123,9 +126,9 @@ def update_personality_profile(user):
         profile.total_tests_taken = total_tests_taken
         profile.primary_dominant_trait = primary_dominant_trait
         profile.highest_variance_trait = highest_variance_trait
-        profile.ai_summary = ai_summary
-        profile.ai_trends_analysis = ai_trends_analysis
-        profile.ai_recommendation = ai_recommendation
+        profile.ai_summary = profile.ai_summary or ai_summary
+        profile.ai_trends_analysis = profile.ai_trends_analysis or ai_trends_analysis
+        profile.ai_recommendation = profile.ai_recommendation or ai_recommendation
         profile.latest_test_scores = latest_test_scores
         profile.historical_graphics_data = historical_graphics_data
         for field, data in conclusion_data.items():
