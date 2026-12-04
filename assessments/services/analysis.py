@@ -40,6 +40,7 @@ Reglas:
 - Puedes mencionar algún puntaje, pero no los enumeres todos.
 - Con una sola evaluación, en "trends" indica que es la primera y que repetir el test permitirá ver su evolución.
 - Recomendaciones prácticas y realistas para la vida universitaria (estudio, trabajo en equipo, descanso).
+- Escribe con ortografía española correcta: siempre con tildes y ñ (evaluación, compañeros, académico).
 - Longitud: evaluation.summary <= 3 oraciones; cada rasgo 1 oración; profile.summary, trends y
   recommendation <= 3 oraciones cada uno. Sin markdown ni emojis."""
 

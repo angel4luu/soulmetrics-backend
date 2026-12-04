@@ -145,7 +145,8 @@ HF_TOKEN = os.environ.get('HF_TOKEN', '')
 
 # Optional AI analysis of results (Gemini). Without a key the app uses its fixed texts.
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-flash-latest')
+# Flash-Lite answers in ~1-3 s without a long thinking phase; full Flash took ~12 s here.
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-flash-lite-latest')
 GEMINI_TIMEOUT = float(os.environ.get('GEMINI_TIMEOUT', '12'))
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
